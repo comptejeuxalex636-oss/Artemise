@@ -121,7 +121,6 @@
       await charger();
     })();
 
-    // Mise à jour automatique : toutes les minutes, et à chaque retour sur la page
     setInterval(charger, 60000);
     window.addEventListener("focus", charger);
   </script>
