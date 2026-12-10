@@ -10,8 +10,21 @@
       gap: 16px; margin-bottom: 28px; padding-bottom: 16px; border-bottom: 1px solid var(--border); }
     #lecteur .cat { font-size: 10px; letter-spacing: .25em; color: var(--red); text-transform: uppercase; }
     #lecteur h1 { font-size: 34px; margin-top: 6px; line-height: 1.15; }
-    #lecteur .texte { white-space: pre-wrap; font-family: Georgia, 'Times New Roman', serif;
-      font-size: 18px; line-height: 1.8; color: #e4e4ea; }
+    #lecteur .texte { font-family: Georgia, 'Times New Roman', serif; font-size: 18px;
+      line-height: 1.8; color: #e4e4ea; }
+    #lecteur .texte p { margin: .8em 0; }
+    #lecteur .texte h2, #lecteur .texte h3, #lecteur .texte h4 {
+      font-family: 'Barlow Condensed', sans-serif; text-transform: uppercase;
+      letter-spacing: .05em; color: #fff; margin: 1.4em 0 .5em; line-height: 1.2; }
+    #lecteur .texte h2 { font-size: 26px; }
+    #lecteur .texte h3 { font-size: 22px; }
+    #lecteur .texte h4 { font-size: 19px; }
+    #lecteur .texte ul, #lecteur .texte ol { margin: .8em 0 .8em 1.4em; }
+    #lecteur .texte li { margin: .3em 0; }
+    #lecteur .texte strong { color: #fff; }
+    #lecteur .texte a { color: var(--red); }
+    #lecteur .texte code { font-family: 'JetBrains Mono', monospace; font-size: .85em;
+      background: #1d1d24; padding: 1px 6px; border: 1px solid var(--border); }
     @media (max-width: 640px) {
       #lecteur .feuille { padding: 28px 22px; }
       #lecteur h1 { font-size: 26px; }
@@ -30,7 +43,74 @@
     document.body.style.overflow = "";
   }
 
-  // Crée la feuille seulement quand la page est prête
+  // ---------- Markdown minimal, sûr (le HTML saisi est échappé) ----------
+  function echapperHtml(s) {
+    return s.replace(/&/g, "&amp;").replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+
+  function inline(s) {
+    return s
+      .replace(/`([^`]+)`/g, "<code>$1</code>")
+      .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+      .replace(/\*([^*]+)\*/g, "<em>$1</em>")
+      .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
+               '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  }
+
+  function markdown(src) {
+    const lignes = echapperHtml(src).split(/\r?\n/);
+    let html = "";
+    let liste = null;
+    let paragraphe = [];
+
+    const fermerParagraphe = () => {
+      if (paragraphe.length) {
+        html += `<p>${inline(paragraphe.join(" "))}</p>`;
+        paragraphe = [];
+      }
+    };
+    const fermerListe = () => {
+      if (liste) { html += `</${liste}>`; liste = null; }
+    };
+
+    for (const ligne of lignes) {
+      const t = ligne.trim();
+      let m;
+
+      if (!t) { fermerParagraphe(); fermerListe(); continue; }
+
+      if ((m = t.match(/^(#{1,3})\s+(.*)$/))) {
+        fermerParagraphe(); fermerListe();
+        const n = m[1].length + 1; // # → h2, ## → h3, ### → h4
+        html += `<h${n}>${inline(m[2])}</h${n}>`;
+        continue;
+      }
+
+      if ((m = t.match(/^[-*]\s+(.*)$/))) {
+        fermerParagraphe();
+        if (liste !== "ul") { fermerListe(); html += "<ul>"; liste = "ul"; }
+        html += `<li>${inline(m[1])}</li>`;
+        continue;
+      }
+
+      if ((m = t.match(/^\d+\.\s+(.*)$/))) {
+        fermerParagraphe();
+        if (liste !== "ol") { fermerListe(); html += "<ol>"; liste = "ol"; }
+        html += `<li>${inline(m[1])}</li>`;
+        continue;
+      }
+
+      fermerListe();
+      paragraphe.push(t);
+    }
+
+    fermerParagraphe();
+    fermerListe();
+    return html;
+  }
+
+  // ---------- Feuille de lecture ----------
   function creerFeuille() {
     if (overlay) return;
     overlay = document.createElement("div");
@@ -60,7 +140,7 @@
     document.getElementById("lecteur-cat").textContent =
       doc.categorie || (doc.acces_libre ? "Accès libre" : "Réservé");
     document.getElementById("lecteur-titre").textContent = doc.titre || "";
-    document.getElementById("lecteur-texte").textContent = doc.contenu || "";
+    document.getElementById("lecteur-texte").innerHTML = markdown(doc.contenu || "");
     overlay.classList.add("ouvert");
     overlay.scrollTop = 0;
     document.body.style.overflow = "hidden";
