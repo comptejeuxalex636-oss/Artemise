@@ -5,7 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>FAQ – Artemise</title>
   <link rel="stylesheet" href="style.css">
-  <script src="content.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    .reponse { white-space: pre-wrap; }
+    .sous { color: var(--muted); font-size: 13px; margin-top: 10px; }
+  </style>
 </head>
 <body>
   <header class="top">
@@ -22,35 +26,79 @@
       <p>Les réponses aux questions les plus courantes sur ARTEMISE, ses services et ses recrutements.</p>
     </div>
 
-    <div class="filters" id="filters"></div>
-    <div id="list"></div>
+    <div class="filters" id="filtres"></div>
+    <div id="liste"></div>
   </main>
 
   <footer>Fondation Artemise · Portail administratif</footer>
 
   <script>
-    const cats = ["Tout", ...new Set(SITE.faq.map(f => f.cat))];
+    const SUPABASE_URL = "https://wzvukhzkshdgflnxpiki.supabase.co";
+    const SUPABASE_KEY = "sb_publishable_Z4XKpUkjcIVXq47bOcxuiw_HluavMb5";
+    const supa = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    const $ = (id) => document.getElementById(id);
+    let items = [];
     let current = "Tout";
 
-    function render() {
-      document.getElementById("filters").innerHTML = cats.map(c =>
-        `<button class="chip ${c === current ? "on" : ""}" onclick="setCat('${c}')">${c}</button>`
-      ).join("");
-
-      const items = SITE.faq.filter(f => current === "Tout" || f.cat === current);
-      document.getElementById("list").innerHTML = items.map(f => `
-        <details class="acc">
-          <summary>
-            <span class="cat">${f.cat}</span>
-            <span class="q">${f.q}</span>
-          </summary>
-          <div class="body">${f.r}</div>
-        </details>
-      `).join("");
+    function echapper(s) {
+      const d = document.createElement("div");
+      d.textContent = s ?? "";
+      return d.innerHTML.replace(/"/g, "&quot;");
     }
 
-    function setCat(c) { current = c; render(); }
-    render();
+    async function charger() {
+      const { data, error } = await supa
+        .from("faq")
+        .select("id, categorie, question, reponse, ordre")
+        .order("ordre")
+        .order("created_at");
+
+      if (error) {
+        $("liste").innerHTML = '<p class="sous">Erreur de chargement de la FAQ.</p>';
+        return;
+      }
+      items = data || [];
+      if (!["Tout", ...categories()].includes(current)) current = "Tout";
+      afficher();
+    }
+
+    function categories() {
+      return [...new Set(items.map((i) => i.categorie))];
+    }
+
+    function afficher() {
+      const cats = ["Tout", ...categories()];
+      $("filtres").innerHTML = cats.map((c) =>
+        `<button class="chip ${c === current ? "on" : ""}" data-cat="${echapper(c)}">${echapper(c)}</button>`
+      ).join("");
+
+      const visibles = items.filter((i) => current === "Tout" || i.categorie === current);
+
+      if (!visibles.length) {
+        $("liste").innerHTML = '<p class="sous">Aucune question pour le moment.</p>';
+        return;
+      }
+
+      $("liste").innerHTML = visibles.map((i) => `
+        <details class="acc">
+          <summary>
+            <span class="cat">${echapper(i.categorie)}</span>
+            <span class="q">${echapper(i.question)}</span>
+          </summary>
+          <div class="body reponse">${echapper(i.reponse)}</div>
+        </details>`).join("");
+    }
+
+    $("filtres").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-cat]");
+      if (!b) return;
+      current = b.dataset.cat;
+      afficher();
+    });
+
+    charger();
+    setInterval(charger, 60000);
   </script>
 </body>
 </html>
