@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Postuler – Artemise</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="wrap">
+      <div class="brand"><small>Fondation Artemise</small><strong>Candidature staff</strong></div>
+      <a class="btn" href="candidatures.html">← Retour</a>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="page-head">
+      <div class="tag red" id="pole-label">Candidature</div>
+      <h1 id="titre" style="margin-top:12px">Candidature</h1>
+      <p>Votre candidature est envoyée directement à l'équipe concernée. Aucun compte n'est nécessaire.</p>
+    </div>
+
+    <div class="form-box" id="box">
+      <form id="f">
+        <label>Pseudo Discord</label>
+        <input name="pseudo" required maxlength="40">
+
+        <label>Âge</label>
+        <input name="age" type="number" min="13" max="99" required>
+
+        <label>Pourquoi voulez-vous rejoindre ce pôle ?</label>
+        <textarea name="motivation" required maxlength="2000"></textarea>
+
+        <label>Expérience pertinente</label>
+        <textarea name="experience" maxlength="2000"></textarea>
+
+        <label>Disponibilités</label>
+        <input name="dispo" required maxlength="200">
+
+        <p style="margin-top:24px">
+          <button class="btn primary full" type="submit">Envoyer ma candidature →</button>
+        </p>
+        <p id="msg" style="margin-top:16px;font-size:13px"></p>
+      </form>
+    </div>
+  </main>
+
+  <footer>Fondation Artemise · Portail administratif</footer>
+
+  <script>
+    const SUPABASE_URL = "https://wzvukhzkshdgflnxpiki.supabase.co";
+    const SUPABASE_KEY = "sb_publishable_Z4XKpUkjcIVXq47bOcxuiw_HluavMb5";
+
+    const NOMS = {
+      build: "Build",
+      moderation: "Modération",
+      animation: "Animation"
+    };
+
+    const pole = new URLSearchParams(location.search).get("pole");
+    const form = document.getElementById("f");
+    const msg = document.getElementById("msg");
+
+    if (!NOMS[pole]) {
+      document.getElementById("titre").textContent = "Pôle introuvable";
+      document.getElementById("pole-label").textContent = "Erreur";
+      form.style.display = "none";
+      msg.textContent = "Ce lien ne correspond à aucun pôle. Retournez à la page des candidatures.";
+    } else {
+      document.getElementById("titre").textContent = "Candidature : " + NOMS[pole];
+      document.getElementById("pole-label").textContent = "Pôle " + NOMS[pole];
+    }
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const fd = new FormData(form);
+      msg.style.color = "";
+      msg.textContent = "Envoi en cours…";
+
+      const body = {
+        pole: pole,
+        pseudo: fd.get("pseudo").trim(),
+        reponses: {
+          age: fd.get("age"),
+          motivation: fd.get("motivation").trim(),
+          experience: fd.get("experience").trim(),
+          disponibilites: fd.get("dispo").trim()
+        },
+        statut: "en_attente"
+      };
+
+      try {
+        const r = await fetch(SUPABASE_URL + "/rest/v1/candidatures", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "apikey": SUPABASE_KEY,
+            "Prefer": "return=minimal"
+          },
+          body: JSON.stringify(body)
+        });
+
+        if (r.ok) {
+          msg.style.color = "#8fd19e";
+          msg.textContent = "Candidature envoyée. Merci pour votre intérêt !";
+          form.reset();
+        } else {
+          throw new Error(r.status);
+        }
+      } catch (err) {
+        msg.style.color = "#f3c7cd";
+        msg.textContent = "Erreur lors de l'envoi. Réessayez plus tard.";
+      }
+    });
+  </script>
+</body>
+</html>
