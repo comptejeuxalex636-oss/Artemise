@@ -7,15 +7,24 @@ const SITE = {
     { cat: "Documents", q: "Pourquoi un document m'est-il inaccessible ?", r: "Réponse à compléter." }
   ],
 
-  postesRP: [
+    postesRP: [
     {
       titre: "Cadet de sécurité",
       dept: "Sécurité du département Artémise",
       places: 99,
       ouvert: true,
       desc: "Assurer la surveillance des zones sensibles du site et le contrôle des accès au personnel.",
-      lien: "#"
+      lien: "postuler.html?pole=rp"
     },
+    {
+      titre: "Analyste",
+      dept: "Département administratif - [Site Artemise]",
+      places: 0,
+      ouvert: false,
+      desc: "Description du poste à compléter.",
+      lien: "postuler.html?pole=rp"
+    }
+  ],
     {
       titre: "Analyste",
       dept: "Département administratif - [Site Artemise]",
