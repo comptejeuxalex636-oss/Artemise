@@ -6,6 +6,7 @@
   <title>Console du site – Artemise</title>
   <link rel="stylesheet" href="style.css">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="lecteur.js"></script>
   <style>
     .onglets { display: flex; gap: 8px; flex-wrap: wrap; margin: 24px 0; }
     .sous { color: var(--muted); font-size: 13px; margin-top: 12px; }
@@ -15,8 +16,6 @@
     .carte { background: var(--surface); border: 1px solid var(--border); padding: 22px; margin-bottom: 16px; }
     .carte h2 { font-size: 19px; margin: 10px 0 6px; }
     .carte p { color: var(--muted); font-size: 14px; margin-top: 6px; }
-    .contenu { white-space: pre-wrap; color: var(--muted); font-size: 14px; margin-top: 10px; }
-    details summary { cursor: pointer; color: var(--red); font-size: 12px; letter-spacing: .15em; text-transform: uppercase; margin-top: 10px; }
     .serveur { margin: 28px 0 10px; font-size: 12px; letter-spacing: .2em; color: var(--red); text-transform: uppercase; }
     .ligne { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
     .checks { display: flex; gap: 18px; flex-wrap: wrap; font-size: 12px; color: var(--muted); align-items: center; }
@@ -168,7 +167,7 @@
       }
 
       $("liste-documents").innerHTML = documents.map((d) => {
-        const actions = [];
+        const actions = [`<button class="btn primary" data-lire="${d.id}">Lire le document</button>`];
         if (canEdit) {
           actions.push(`<button class="btn" data-modifier="${d.id}">Modifier</button>`);
           if (isAdmin) {
@@ -193,10 +192,6 @@
             </div>
             <h2>${echapper(d.titre)}</h2>
             ${alerte}
-            <details>
-              <summary>Lire le document</summary>
-              <div class="contenu">${echapper(d.contenu || "")}</div>
-            </details>
             <div class="actions">${actions.join("")}</div>
           </div>`;
       }).join("");
@@ -206,6 +201,8 @@
       const t = e.target.closest("button");
       if (!t) return;
       const ds = t.dataset;
+
+      if (ds.lire) return ouvrirLecteur(documents.find((d) => d.id === ds.lire));
 
       if (ds.modifier) return ouvrirFormulaire(documents.find((d) => d.id === ds.modifier));
 
