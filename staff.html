@@ -95,6 +95,10 @@
             <p><strong>Expérience :</strong><br>${echapper(r.experience)}</p>
             <label>Statut</label>
             <select data-id="${c.id}" class="statut">${options}</select>
+            <button class="btn full supprimer" data-id="${c.id}"
+              style="margin-top:14px;border-color:var(--red);color:var(--red)">
+              Supprimer cette candidature
+            </button>
           </div>`;
       }).join("");
 
@@ -112,6 +116,23 @@
           }
         });
       });
+
+      document.querySelectorAll(".supprimer").forEach((btn) => {
+        btn.addEventListener("click", async (e) => {
+          if (!confirm("Supprimer définitivement cette candidature ?")) return;
+          const { data, error } = await supa
+            .from("candidatures")
+            .delete()
+            .eq("id", e.currentTarget.dataset.id)
+            .select();
+          if (error || !data || data.length === 0) {
+            montrerMessage("Suppression refusée pour ce compte.", "#f3c7cd");
+          } else {
+            e.currentTarget.closest(".job").remove();
+            montrerMessage("Candidature supprimée.", "#8fd19e");
+          }
+        });
+      });
     }
 
     function afficherConnecte(connecte) {
@@ -125,7 +146,7 @@
     $("btn-connexion").addEventListener("click", () => {
       supa.auth.signInWithOAuth({
         provider: "discord",
-        options: { redirectTo: window.location.href.split("?")[0] }
+        options: { redirectTo: window.location.href.split("?")[0].split("#")[0] }
       });
     });
 
