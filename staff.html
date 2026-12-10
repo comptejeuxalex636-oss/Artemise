@@ -6,6 +6,16 @@
   <title>Espace staff – Artemise</title>
   <link rel="stylesheet" href="style.css">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    .onglets { display: flex; gap: 8px; flex-wrap: wrap; margin: 24px 0; }
+    .sous { color: var(--muted); font-size: 13px; margin-top: 12px; }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+    .btn.danger { border-color: var(--red); color: var(--red); }
+    .btn.danger:hover { background: var(--red); color: #fff; }
+    .carte { background: var(--surface); border: 1px solid var(--border); padding: 22px; margin-bottom: 16px; }
+    .carte h2 { font-size: 19px; margin: 10px 0 6px; }
+    .carte p { color: var(--muted); font-size: 14px; margin-top: 6px; white-space: pre-wrap; }
+  </style>
 </head>
 <body>
   <header class="top">
@@ -13,6 +23,7 @@
       <div class="brand"><small>Fondation Artemise</small><strong>Espace staff</strong></div>
       <nav class="nav">
         <a class="btn" href="index.html">← Accueil</a>
+        <a class="btn" href="console.html">Console du site</a>
         <button class="btn" id="btn-deconnexion" style="display:none">Se déconnecter</button>
       </nav>
     </div>
@@ -21,7 +32,7 @@
   <main class="wrap">
     <div class="page-head">
       <div class="tag red">Espace privé</div>
-      <h1 style="margin-top:12px">Candidatures</h1>
+      <h1 style="margin-top:12px">Espace staff</h1>
       <p id="sous-titre">Connectez-vous avec Discord pour accéder aux candidatures.</p>
     </div>
 
@@ -29,8 +40,24 @@
       <button class="btn primary" id="btn-connexion">Se connecter avec Discord →</button>
     </div>
 
-    <div class="notice" id="message" style="display:none"></div>
-    <div id="liste"></div>
+    <div id="zone" style="display:none">
+      <div class="onglets">
+        <button class="chip on" data-onglet="onglet-recues">Candidatures reçues</button>
+        <button class="chip" data-onglet="onglet-modifier">Modification de candidature</button>
+      </div>
+
+      <div class="notice" id="message" style="display:none"></div>
+
+      <section id="onglet-recues">
+        <div id="liste"></div>
+      </section>
+
+      <section id="onglet-modifier" style="display:none">
+        <div id="edition">
+          <p class="sous">Cliquez sur « Modifier » dans la liste des candidatures pour la modifier ici.</p>
+        </div>
+      </section>
+    </div>
   </main>
 
   <footer>Fondation Artemise · Portail administratif</footer>
@@ -43,20 +70,32 @@
     const POLES = { build: "Build", moderation: "Modération", animation: "Animation", rp: "RP" };
     const STATUTS = { en_attente: "En attente", acceptee: "Acceptée", refusee: "Refusée" };
 
+    let candidatures = [];
+
     const $ = (id) => document.getElementById(id);
 
-    function montrerMessage(texte, couleur) {
+    function echapper(s) {
+      const d = document.createElement("div");
+      d.textContent = s ?? "";
+      return d.innerHTML.replace(/"/g, "&quot;");
+    }
+
+    function montrer(texte, couleur) {
       const m = $("message");
       m.style.display = "block";
       m.style.color = couleur || "";
       m.textContent = texte;
     }
 
-    function echapper(s) {
-      const d = document.createElement("div");
-      d.textContent = s ?? "";
-      return d.innerHTML;
+    function changerOnglet(id) {
+      document.querySelectorAll("[data-onglet]").forEach((b) =>
+        b.classList.toggle("on", b.dataset.onglet === id));
+      $("onglet-recues").style.display = id === "onglet-recues" ? "block" : "none";
+      $("onglet-modifier").style.display = id === "onglet-modifier" ? "block" : "none";
     }
+
+    document.querySelectorAll("[data-onglet]").forEach((b) =>
+      b.addEventListener("click", () => changerOnglet(b.dataset.onglet)));
 
     async function chargerCandidatures() {
       const { data, error } = await supa
@@ -64,29 +103,22 @@
         .select("*")
         .order("created_at", { ascending: false });
 
-      if (error) {
-        montrerMessage("Erreur de chargement : " + error.message);
-        return;
-      }
-      if (!data || data.length === 0) {
-        montrerMessage("Aucune candidature visible avec votre compte.");
-        return;
-      }
-      afficher(data);
+      if (error) return montrer("Erreur de chargement : " + error.message);
+      candidatures = data || [];
+      if (!candidatures.length) return montrer("Aucune candidature visible avec votre compte.");
+      afficherListe();
     }
 
-    function afficher(candidatures) {
+    function afficherListe() {
       $("liste").innerHTML = candidatures.map((c) => {
         const r = c.reponses || {};
-        const date = new Date(c.created_at).toLocaleString("fr-FR");
-        const options = Object.entries(STATUTS).map(([val, label]) =>
-          `<option value="${val}" ${c.statut === val ? "selected" : ""}>${label}</option>`
-        ).join("");
+        const options = Object.entries(STATUTS).map(([v, l]) =>
+          `<option value="${v}" ${c.statut === v ? "selected" : ""}>${l}</option>`).join("");
         return `
-          <div class="job" style="margin-bottom:18px">
+          <div class="carte">
             <div class="card-top">
               <span class="badge">${echapper(POLES[c.pole] || c.pole)}</span>
-              <span class="tag">${echapper(date)}</span>
+              <span class="tag">${echapper(new Date(c.created_at).toLocaleString("fr-FR"))}</span>
             </div>
             <h2>${echapper(c.pseudo)}</h2>
             <p><strong>Âge :</strong> ${echapper(r.age)}</p>
@@ -94,49 +126,127 @@
             <p><strong>Motivation :</strong><br>${echapper(r.motivation)}</p>
             <p><strong>Expérience :</strong><br>${echapper(r.experience)}</p>
             <label>Statut</label>
-            <select data-id="${c.id}" class="statut">${options}</select>
-            <button class="btn full supprimer" data-id="${c.id}"
-              style="margin-top:14px;border-color:var(--red);color:var(--red)">
-              Supprimer cette candidature
-            </button>
+            <select data-statut="${c.id}">${options}</select>
+            <div class="actions">
+              <button class="btn" data-modifier="${c.id}">Modifier</button>
+              <button class="btn danger" data-supprimer="${c.id}">Supprimer</button>
+            </div>
           </div>`;
       }).join("");
-
-      document.querySelectorAll(".statut").forEach((sel) => {
-        sel.addEventListener("change", async (e) => {
-          const { data, error } = await supa
-            .from("candidatures")
-            .update({ statut: e.target.value })
-            .eq("id", e.target.dataset.id)
-            .select();
-          if (error || !data || data.length === 0) {
-            montrerMessage("Modification refusée pour ce compte.", "#f3c7cd");
-          } else {
-            montrerMessage("Statut mis à jour.", "#8fd19e");
-          }
-        });
-      });
-
-      document.querySelectorAll(".supprimer").forEach((btn) => {
-        btn.addEventListener("click", async (e) => {
-          if (!confirm("Supprimer définitivement cette candidature ?")) return;
-          const { data, error } = await supa
-            .from("candidatures")
-            .delete()
-            .eq("id", e.currentTarget.dataset.id)
-            .select();
-          if (error || !data || data.length === 0) {
-            montrerMessage("Suppression refusée pour ce compte.", "#f3c7cd");
-          } else {
-            e.currentTarget.closest(".job").remove();
-            montrerMessage("Candidature supprimée.", "#8fd19e");
-          }
-        });
-      });
     }
+
+    // Changement de statut
+    $("liste").addEventListener("change", async (e) => {
+      const sel = e.target.closest("[data-statut]");
+      if (!sel) return;
+      const { data, error } = await supa
+        .from("candidatures")
+        .update({ statut: sel.value })
+        .eq("id", sel.dataset.statut)
+        .select();
+      if (error || !data?.length) return montrer("Modification refusée pour ce compte.", "#f3c7cd");
+      const c = candidatures.find((x) => x.id === sel.dataset.statut);
+      if (c) c.statut = sel.value;
+      montrer("Statut mis à jour.", "#8fd19e");
+    });
+
+    // Boutons Modifier et Supprimer
+    $("liste").addEventListener("click", async (e) => {
+      const btnModif = e.target.closest("[data-modifier]");
+      if (btnModif) return ouvrirEdition(btnModif.dataset.modifier);
+
+      const btnSupp = e.target.closest("[data-supprimer]");
+      if (btnSupp) {
+        if (!confirm("Supprimer définitivement cette candidature ?")) return;
+        const id = btnSupp.dataset.supprimer;
+        const { data, error } = await supa.from("candidatures").delete().eq("id", id).select();
+        if (error || !data?.length) return montrer("Suppression refusée pour ce compte.", "#f3c7cd");
+        candidatures = candidatures.filter((c) => c.id !== id);
+        afficherListe();
+        montrer("Candidature supprimée.", "#8fd19e");
+      }
+    });
+
+    function ouvrirEdition(id) {
+      const c = candidatures.find((x) => x.id === id);
+      if (!c) return;
+      const r = c.reponses || {};
+      const options = Object.entries(STATUTS).map(([v, l]) =>
+        `<option value="${v}" ${c.statut === v ? "selected" : ""}>${l}</option>`).join("");
+
+      $("edition").innerHTML = `
+        <div class="carte">
+          <form id="f-edition" data-id="${c.id}">
+            <label>Pseudo</label>
+            <input name="pseudo" required maxlength="40" value="${echapper(c.pseudo)}">
+
+            <label>Pôle</label>
+            <input value="${echapper(POLES[c.pole] || c.pole)}" disabled>
+
+            <label>Âge</label>
+            <input name="age" type="number" min="13" max="99" value="${echapper(r.age)}">
+
+            <label>Disponibilités</label>
+            <input name="disponibilites" maxlength="200" value="${echapper(r.disponibilites)}">
+
+            <label>Motivation</label>
+            <textarea name="motivation" maxlength="2000">${echapper(r.motivation)}</textarea>
+
+            <label>Expérience</label>
+            <textarea name="experience" maxlength="2000">${echapper(r.experience)}</textarea>
+
+            <label>Statut</label>
+            <select name="statut">${options}</select>
+
+            <div class="actions">
+              <button class="btn primary" type="submit">Enregistrer les modifications</button>
+              <button class="btn" type="button" id="btn-retour">Retour à la liste</button>
+            </div>
+            <p id="f-msg" class="sous"></p>
+          </form>
+        </div>`;
+      changerOnglet("onglet-modifier");
+    }
+
+    $("edition").addEventListener("click", (e) => {
+      if (e.target.id === "btn-retour") changerOnglet("onglet-recues");
+    });
+
+    $("edition").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const f = e.target;
+      const id = f.dataset.id;
+      const c = candidatures.find((x) => x.id === id);
+      const fd = new FormData(f);
+      const msg = f.querySelector("#f-msg");
+
+      const payload = {
+        pseudo: fd.get("pseudo").trim(),
+        statut: fd.get("statut"),
+        reponses: {
+          ...(c.reponses || {}),
+          age: fd.get("age"),
+          disponibilites: fd.get("disponibilites").trim(),
+          motivation: fd.get("motivation").trim(),
+          experience: fd.get("experience").trim()
+        }
+      };
+
+      const { data, error } = await supa.from("candidatures").update(payload).eq("id", id).select();
+      if (error || !data?.length) {
+        msg.style.color = "#f3c7cd";
+        msg.textContent = "Modification refusée pour ce compte.";
+        return;
+      }
+      Object.assign(c, data[0]);
+      afficherListe();
+      msg.style.color = "#8fd19e";
+      msg.textContent = "Candidature modifiée.";
+    });
 
     function afficherConnecte(connecte) {
       $("connexion").style.display = connecte ? "none" : "block";
+      $("zone").style.display = connecte ? "block" : "none";
       $("btn-deconnexion").style.display = connecte ? "inline-flex" : "none";
       $("sous-titre").textContent = connecte
         ? "Candidatures visibles selon vos rôles Discord."
@@ -146,7 +256,7 @@
     $("btn-connexion").addEventListener("click", () => {
       supa.auth.signInWithOAuth({
         provider: "discord",
-        options: { redirectTo: window.location.href.split("?")[0].split("#")[0] }
+        options: { redirectTo: window.location.href.split("#")[0].split("?")[0] }
       });
     });
 
