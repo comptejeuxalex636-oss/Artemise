@@ -16,6 +16,7 @@
     .carte { background: var(--surface); border: 1px solid var(--border); padding: 22px; margin-bottom: 16px; }
     .carte h2 { font-size: 19px; margin: 10px 0 6px; }
     .carte p { color: var(--muted); font-size: 14px; margin-top: 6px; }
+    .reponse { white-space: pre-wrap; }
     .serveur { margin: 28px 0 10px; font-size: 12px; letter-spacing: .2em; color: var(--red); text-transform: uppercase; }
     .ligne { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
     .checks { display: flex; gap: 18px; flex-wrap: wrap; font-size: 12px; color: var(--muted); align-items: center; }
@@ -52,6 +53,7 @@
     <div id="zone" style="display:none">
       <div class="onglets">
         <button class="chip on" data-onglet="sec-documents">Documents</button>
+        <button class="chip" data-onglet="sec-faq" data-edit style="display:none">FAQ</button>
         <button class="chip" data-onglet="sec-grades" data-admin style="display:none">Grades</button>
         <button class="chip" data-onglet="sec-comptes" data-admin style="display:none">Comptes</button>
       </div>
@@ -66,6 +68,16 @@
         </div>
         <div id="form-document" class="form-box" style="display:none;margin-bottom:24px"></div>
         <div id="liste-documents"></div>
+      </section>
+
+      <!-- FAQ (owner et directeurs) -->
+      <section id="sec-faq" style="display:none">
+        <div class="actions" style="justify-content:space-between">
+          <p class="sous">Questions affichées sur la page FAQ, dans l'ordre choisi.</p>
+          <button class="btn primary" id="btn-faq-nouveau">+ Nouvelle question</button>
+        </div>
+        <div id="form-faq" class="form-box" style="display:none;margin-bottom:24px"></div>
+        <div id="liste-faq"></div>
       </section>
 
       <!-- GRADES (owner seulement) -->
@@ -95,6 +107,7 @@
     let roles = [];
     let documents = [];
     let docRoles = {};
+    let faqItems = [];
 
     const $ = (id) => document.getElementById(id);
 
@@ -114,7 +127,7 @@
     function changerOnglet(id) {
       document.querySelectorAll("[data-onglet]").forEach((b) =>
         b.classList.toggle("on", b.dataset.onglet === id));
-      ["sec-documents", "sec-grades", "sec-comptes"].forEach((s) =>
+      ["sec-documents", "sec-faq", "sec-grades", "sec-comptes"].forEach((s) =>
         $(s).style.display = s === id ? "block" : "none");
     }
 
@@ -311,7 +324,6 @@
         docId = data.id;
       }
 
-      // Rôles autorisés : on remplace la liste complète
       await supa.from("document_roles").delete().eq("document_id", docId);
       const liens = [...form.querySelectorAll('input[name="role"]:checked')]
         .map((i) => ({ document_id: docId, role_id: i.value }));
@@ -325,6 +337,106 @@
       montrer("Document enregistré.", "#8fd19e");
       chargerDocuments();
     }
+
+    // ---------- FAQ (owner et directeurs) ----------
+    async function chargerFaq() {
+      const { data, error } = await supa
+        .from("faq")
+        .select("*")
+        .order("ordre")
+        .order("created_at");
+      if (error) return montrer("Erreur FAQ : " + error.message, "#f3c7cd");
+      faqItems = data || [];
+      afficherFaq();
+    }
+
+    function afficherFaq() {
+      if (!faqItems.length) {
+        $("liste-faq").innerHTML = '<p class="sous">Aucune question pour le moment.</p>';
+        return;
+      }
+      $("liste-faq").innerHTML = faqItems.map((f) => `
+        <div class="carte">
+          <div class="card-top">
+            <span class="tag">${echapper(f.categorie)}</span>
+            <span class="tag">Ordre ${f.ordre}</span>
+          </div>
+          <h2>${echapper(f.question)}</h2>
+          <p class="reponse">${echapper(f.reponse)}</p>
+          <div class="actions">
+            <button class="btn" data-faq-modifier="${f.id}">Modifier</button>
+            <button class="btn danger" data-faq-supprimer="${f.id}">Supprimer</button>
+          </div>
+        </div>`).join("");
+    }
+
+    function ouvrirFormFaq(f) {
+      $("form-faq").innerHTML = `
+        <h2>${f ? "Modifier la question" : "Nouvelle question"}</h2>
+        <form id="f-faq" data-id="${f ? f.id : ""}">
+          <label>Catégorie</label>
+          <input name="categorie" required maxlength="40" value="${echapper(f ? f.categorie : "Général")}">
+
+          <label>Question</label>
+          <input name="question" required maxlength="200" value="${echapper(f ? f.question : "")}">
+
+          <label>Réponse</label>
+          <textarea name="reponse" style="min-height:160px">${echapper(f ? f.reponse : "")}</textarea>
+
+          <label>Ordre d'affichage (plus petit = plus haut)</label>
+          <input name="ordre" type="number" min="0" max="999" value="${f ? f.ordre : 0}">
+
+          <div class="actions">
+            <button class="btn primary" type="submit">Enregistrer</button>
+            <button class="btn" type="button" id="btn-annuler-faq">Annuler</button>
+          </div>
+        </form>`;
+      $("form-faq").style.display = "block";
+      $("form-faq").scrollIntoView({ behavior: "smooth" });
+    }
+
+    $("btn-faq-nouveau").addEventListener("click", () => ouvrirFormFaq(null));
+
+    $("form-faq").addEventListener("click", (e) => {
+      if (e.target.id === "btn-annuler-faq") $("form-faq").style.display = "none";
+    });
+
+    $("form-faq").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const f = e.target;
+      const fd = new FormData(f);
+      const payload = {
+        categorie: (fd.get("categorie") || "").trim() || "Général",
+        question: fd.get("question").trim(),
+        reponse: (fd.get("reponse") || "").trim(),
+        ordre: parseInt(fd.get("ordre"), 10) || 0
+      };
+      const id = f.dataset.id;
+      const requete = id
+        ? supa.from("faq").update(payload).eq("id", id).select()
+        : supa.from("faq").insert(payload).select();
+      const { data, error } = await requete;
+      if (error || !data?.length) {
+        return montrer("Enregistrement refusé : " + (error?.message || "accès refusé"), "#f3c7cd");
+      }
+      $("form-faq").style.display = "none";
+      montrer("Question enregistrée.", "#8fd19e");
+      chargerFaq();
+    });
+
+    $("liste-faq").addEventListener("click", async (e) => {
+      const m = e.target.closest("[data-faq-modifier]");
+      if (m) return ouvrirFormFaq(faqItems.find((x) => x.id === m.dataset.faqModifier));
+
+      const s = e.target.closest("[data-faq-supprimer]");
+      if (s) {
+        if (!confirm("Supprimer cette question ?")) return;
+        const { data, error } = await supa.from("faq").delete().eq("id", s.dataset.faqSupprimer).select();
+        if (error || !data?.length) return montrer("Suppression refusée pour ce compte.", "#f3c7cd");
+        montrer("Question supprimée.", "#8fd19e");
+        chargerFaq();
+      }
+    });
 
     // ---------- Grades (owner) ----------
     function afficherGrades() {
@@ -430,9 +542,12 @@
 
       document.querySelectorAll("[data-admin]").forEach((el) =>
         el.style.display = isAdmin ? "" : "none");
+      document.querySelectorAll("[data-edit]").forEach((el) =>
+        el.style.display = canEdit ? "" : "none");
       $("btn-nouveau").style.display = canEdit ? "inline-flex" : "none";
 
       await chargerRoles();
+      if (canEdit) await chargerFaq();
       if (isAdmin) {
         afficherGrades();
         await chargerComptes();
