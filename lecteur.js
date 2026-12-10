@@ -22,32 +22,41 @@
   style.textContent = css;
   document.head.appendChild(style);
 
-  const overlay = document.createElement("div");
-  overlay.id = "lecteur";
-  overlay.innerHTML = `
-    <div class="feuille" role="dialog" aria-modal="true">
-      <div class="entete">
-        <div>
-          <div class="cat" id="lecteur-cat"></div>
-          <h1 id="lecteur-titre"></h1>
-        </div>
-        <button class="btn" id="lecteur-fermer">Fermer ✕</button>
-      </div>
-      <div class="texte" id="lecteur-texte"></div>
-    </div>`;
-  document.body.appendChild(overlay);
+  let overlay = null;
 
   function fermer() {
+    if (!overlay) return;
     overlay.classList.remove("ouvert");
     document.body.style.overflow = "";
   }
 
-  document.getElementById("lecteur-fermer").addEventListener("click", fermer);
-  overlay.addEventListener("click", (e) => { if (e.target === overlay) fermer(); });
+  // Crée la feuille seulement quand la page est prête
+  function creerFeuille() {
+    if (overlay) return;
+    overlay = document.createElement("div");
+    overlay.id = "lecteur";
+    overlay.innerHTML = `
+      <div class="feuille" role="dialog" aria-modal="true">
+        <div class="entete">
+          <div>
+            <div class="cat" id="lecteur-cat"></div>
+            <h1 id="lecteur-titre"></h1>
+          </div>
+          <button class="btn" id="lecteur-fermer">Fermer ✕</button>
+        </div>
+        <div class="texte" id="lecteur-texte"></div>
+      </div>`;
+    document.body.appendChild(overlay);
+
+    document.getElementById("lecteur-fermer").addEventListener("click", fermer);
+    overlay.addEventListener("click", (e) => { if (e.target === overlay) fermer(); });
+  }
+
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") fermer(); });
 
   window.ouvrirLecteur = function (doc) {
     if (!doc) return;
+    creerFeuille();
     document.getElementById("lecteur-cat").textContent =
       doc.categorie || (doc.acces_libre ? "Accès libre" : "Réservé");
     document.getElementById("lecteur-titre").textContent = doc.titre || "";
