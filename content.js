@@ -32,21 +32,21 @@ const SITE = {
       tag: "Construction & architecture",
       ouvert: true,
       desc: "Conception, construction et aménagement des projets du serveur.",
-      lien: "#"
+      lien: "postuler.html?pole=build"
     },
     {
       nom: "Modération",
       tag: "Sécurité & respect des règles",
       ouvert: true,
       desc: "Accompagnement de la communauté, application des règles et gestion des signalements.",
-      lien: "#"
+      lien: "postuler.html?pole=moderation"
     },
     {
       nom: "Animation",
       tag: "Événements & vie du serveur",
       ouvert: false,
       desc: "Création d'événements, animations communautaires et dynamisation du serveur.",
-      lien: "#"
+      lien: "postuler.html?pole=animation"
     }
   ],
 
