@@ -3,45 +3,127 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Bibliothèque – Artemise</title>
+  <title>Documents disponibles – Artemise</title>
   <link rel="stylesheet" href="style.css">
-  <script src="content.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="lecteur.js"></script>
+  <style>
+    .doc-carte { display: block; width: 100%; text-align: left; background: var(--surface);
+      border: 1px solid var(--border); padding: 20px 22px; margin-bottom: 12px; cursor: pointer;
+      font-family: inherit; color: var(--text); transition: .2s; }
+    .doc-carte:hover { border-color: var(--red); transform: translateY(-2px); }
+    .doc-carte .cat { font-size: 10px; letter-spacing: .25em; color: var(--red); text-transform: uppercase; }
+    .doc-carte h2 { font-size: 19px; margin-top: 8px; }
+    .doc-carte p { color: var(--muted); font-size: 13px; margin-top: 8px; }
+    .doc-carte .lire { margin-top: 14px; font-size: 10px; letter-spacing: .15em;
+      text-transform: uppercase; color: var(--red); }
+    .sous { color: var(--muted); font-size: 13px; margin-top: 10px; }
+  </style>
 </head>
 <body>
   <header class="top">
     <div class="wrap">
-      <div class="brand"><small>Archives</small><strong>Bibliothèque</strong></div>
-      <a class="btn" href="index.html">← Accueil</a>
+      <div class="brand"><small>Archives</small><strong>Documents disponibles</strong></div>
+      <nav class="nav">
+        <a class="btn" href="index.html">← Accueil</a>
+        <button class="btn primary" id="btn-connexion">Se connecter</button>
+        <button class="btn" id="btn-deconnexion" style="display:none">Se déconnecter</button>
+      </nav>
     </div>
   </header>
 
   <main class="wrap">
     <div class="page-head">
-      <div class="eyebrow" style="margin:0 0 12px">Archives</div>
-      <h1>Bibliothèque</h1>
-      <p>Documentation interne classée par catégorie et niveau d'accréditation.</p>
+      <div class="tag red">Bibliothèque</div>
+      <h1 style="margin-top:12px">Documents disponibles</h1>
+      <p id="etat">Chargement…</p>
     </div>
-
-    <div class="notice">
-      Cette page est publique : seuls des documents non confidentiels doivent y figurer.
-      Les documents réservés aux grades doivent être protégés par une base de données (voir la note ci-dessous).
-    </div>
-
-    <div id="docs"></div>
+    <div id="liste"></div>
   </main>
 
   <footer>Fondation Artemise · Portail administratif</footer>
 
   <script>
-    document.getElementById("docs").innerHTML = SITE.documents.map(d => `
-      <details class="acc">
-        <summary>
-          <span class="cat">${d.cat}</span>
-          <span class="q">${d.titre}</span>
-        </summary>
-        <div class="body">${d.texte}</div>
-      </details>
-    `).join("");
+    const SUPABASE_URL = "https://wzvukhzkshdgflnxpiki.supabase.co";
+    const SUPABASE_KEY = "sb_publishable_Z4XKpUkjcIVXq47bOcxuiw_HluavMb5";
+    const supa = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    const $ = (id) => document.getElementById(id);
+    let documents = [];
+
+    function echapper(s) {
+      const d = document.createElement("div");
+      d.textContent = s ?? "";
+      return d.innerHTML.replace(/"/g, "&quot;");
+    }
+
+    async function charger() {
+      const { data, error } = await supa
+        .from("documents")
+        .select("id, titre, categorie, contenu, acces_libre")
+        .order("titre");
+
+      if (error) {
+        $("liste").innerHTML = '<p class="sous">Erreur de chargement des documents.</p>';
+        return;
+      }
+      documents = data || [];
+      afficher();
+    }
+
+    function afficher() {
+      if (!documents.length) {
+        $("liste").innerHTML = '<p class="sous">Aucun document visible pour le moment.</p>';
+        return;
+      }
+      $("liste").innerHTML = documents.map((d) => {
+        const texte = d.contenu || "";
+        const extrait = texte.slice(0, 160) + (texte.length > 160 ? "…" : "");
+        return `
+          <button class="doc-carte" data-id="${d.id}">
+            <div class="cat">${echapper(d.categorie || (d.acces_libre ? "Accès libre" : "Réservé"))}</div>
+            <h2>${echapper(d.titre)}</h2>
+            <p>${echapper(extrait)}</p>
+            <div class="lire">Lire le document →</div>
+          </button>`;
+      }).join("");
+    }
+
+    $("liste").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-id]");
+      if (!b) return;
+      ouvrirLecteur(documents.find((d) => d.id === b.dataset.id));
+    });
+
+    async function majSession() {
+      const { data: { session } } = await supa.auth.getSession();
+      $("btn-connexion").style.display = session ? "none" : "inline-flex";
+      $("btn-deconnexion").style.display = session ? "inline-flex" : "none";
+      $("etat").textContent = session
+        ? "Connecté : vous voyez les documents libres et ceux de vos rôles."
+        : "Non connecté : seuls les documents en accès libre sont affichés.";
+    }
+
+    $("btn-connexion").addEventListener("click", () => {
+      supa.auth.signInWithOAuth({
+        provider: "discord",
+        options: { redirectTo: window.location.href.split("#")[0].split("?")[0] }
+      });
+    });
+
+    $("btn-deconnexion").addEventListener("click", async () => {
+      await supa.auth.signOut();
+      location.reload();
+    });
+
+    (async () => {
+      await majSession();
+      await charger();
+    })();
+
+    // Mise à jour automatique : toutes les minutes, et à chaque retour sur la page
+    setInterval(charger, 60000);
+    window.addEventListener("focus", charger);
   </script>
 </body>
 </html>
