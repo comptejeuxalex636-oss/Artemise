@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Candidatures staff – Artemise</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="content.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap">
+      <div class="brand"><small>Fondation Artemise</small><strong>Site-Artemise</strong></div>
+      <nav class="nav">
+        <a class="btn" href="index.html">Accueil</a>
+        <a class="btn" href="staff.html">🔒 Espace staff</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="page-head">
+      <div class="tag" style="color:var(--red)">● Candidatures ouvertes · sans compte à créer</div>
+      <h1 style="margin-top:18px">Rejoignez l'équipe <span class="red">Staff</span></h1>
+      <p>
+        Choisissez la spécialité qui vous correspond et répondez au questionnaire en quelques minutes.
+        Aucun compte, aucun mot de passe : votre candidature part directement à l'équipe concernée.
+      </p>
+    </div>
+
+    <div class="jobs" id="cands"></div>
+  </main>
+
+  <footer>Fondation Artemise · Portail administratif</footer>
+
+  <script>
+    document.getElementById("cands").innerHTML = SITE.candidatures.map(c => `
+      <div class="job ${c.ouvert ? "open" : ""}">
+        <div class="card-top">
+          <span class="tag">${c.tag}</span>
+          <span class="badge ${c.ouvert ? "" : "closed"}">${c.ouvert ? "Ouvert" : "Fermé"}</span>
+        </div>
+        <h2>${c.nom}</h2>
+        <p>${c.desc}</p>
+        ${c.ouvert
+          ? `<a class="btn full" href="${c.lien}">Répondre au questionnaire <span>→</span></a>`
+          : `<span class="btn full" style="opacity:.5;cursor:default">Candidatures fermées</span>`}
+      </div>
+    `).join("");
+  </script>
+</body>
+</html>
