@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Console du site – Artemise</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    .onglets { display: flex; gap: 8px; flex-wrap: wrap; margin: 24px 0; }
+    .sous { color: var(--muted); font-size: 13px; margin-top: 12px; }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; align-items: center; }
+    .btn.danger { border-color: var(--red); color: var(--red); }
+    .btn.danger:hover { background: var(--red); color: #fff; }
+    .carte { background: var(--surface); border: 1px solid var(--border); padding: 22px; margin-bottom: 16px; }
+    .carte h2 { font-size: 19px; margin: 10px 0 6px; }
+    .carte p { color: var(--muted); font-size: 14px; margin-top: 6px; }
+    .contenu { white-space: pre-wrap; color: var(--muted); font-size: 14px; margin-top: 10px; }
+    details summary { cursor: pointer; color: var(--red); font-size: 12px; letter-spacing: .15em; text-transform: uppercase; margin-top: 10px; }
+    .serveur { margin: 28px 0 10px; font-size: 12px; letter-spacing: .2em; color: var(--red); text-transform: uppercase; }
+    .ligne { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+    .checks { display: flex; gap: 18px; flex-wrap: wrap; font-size: 12px; color: var(--muted); align-items: center; }
+    .checks label, form .checks { display: flex; align-items: center; gap: 6px; text-transform: none; letter-spacing: 0; margin: 0; cursor: pointer; }
+    .checks input, form .checks input { width: auto; }
+    form .roles-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px 14px; }
+    form .roles-grid label { display: flex; align-items: center; gap: 8px; text-transform: none; letter-spacing: 0; margin: 0; font-size: 13px; color: var(--text); cursor: pointer; }
+    form .roles-grid input { width: auto; }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap">
+      <div class="brand"><small>Fondation Artemise</small><strong>Console du site</strong></div>
+      <nav class="nav">
+        <a class="btn" href="index.html">← Accueil</a>
+        <a class="btn" href="staff.html">Espace staff</a>
+        <button class="btn" id="btn-deconnexion" style="display:none">Se déconnecter</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="page-head">
+      <div class="tag red">Espace privé</div>
+      <h1 style="margin-top:12px">Console du site</h1>
+      <p id="sous-titre">Connectez-vous avec Discord pour accéder à la console.</p>
+    </div>
+
+    <div id="connexion">
+      <button class="btn primary" id="btn-connexion">Se connecter avec Discord →</button>
+    </div>
+
+    <div id="zone" style="display:none">
+      <div class="onglets">
+        <button class="chip on" data-onglet="sec-documents">Documents</button>
+        <button class="chip" data-onglet="sec-grades" data-admin style="display:none">Grades</button>
+        <button class="chip" data-onglet="sec-comptes" data-admin style="display:none">Comptes</button>
+      </div>
+
+      <div class="notice" id="message" style="display:none"></div>
+
+      <!-- DOCUMENTS -->
+      <section id="sec-documents">
+        <div class="actions" style="justify-content:space-between">
+          <p class="sous">Documents visibles selon vos rôles Discord.</p>
+          <button class="btn primary" id="btn-nouveau" style="display:none">+ Nouveau document</button>
+        </div>
+        <div id="form-document" class="form-box" style="display:none;margin-bottom:24px"></div>
+        <div id="liste-documents"></div>
+      </section>
+
+      <!-- GRADES (owner seulement) -->
+      <section id="sec-grades" style="display:none">
+        <p class="sous">Pour chaque rôle Discord : accès aux candidatures et statut directeur. Les droits s'appliquent immédiatement.</p>
+        <div id="liste-grades"></div>
+      </section>
+
+      <!-- COMPTES (owner seulement) -->
+      <section id="sec-comptes" style="display:none">
+        <p class="sous">Les comptes sont créés automatiquement à la première connexion Discord. Le statut Owner se modifie uniquement dans Supabase.</p>
+        <div id="liste-comptes"></div>
+      </section>
+    </div>
+  </main>
+
+  <footer>Fondation Artemise · Portail administratif</footer>
+
+  <script>
+    const SUPABASE_URL = "https://wzvukhzkshdgflnxpiki.supabase.co";
+    const SUPABASE_KEY = "sb_publishable_Z4XKpUkjcIVXq47bOcxuiw_HluavMb5";
+    const supa = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    let session = null;
+    let isAdmin = false;
+    let canEdit = false;
+    let roles = [];
+    let documents = [];
+    let docRoles = {};
+
+    const $ = (id) => document.getElementById(id);
+
+    function echapper(s) {
+      const d = document.createElement("div");
+      d.textContent = s ?? "";
+      return d.innerHTML.replace(/"/g, "&quot;");
+    }
+
+    function montrer(texte, couleur) {
+      const m = $("message");
+      m.style.display = "block";
+      m.style.color = couleur || "";
+      m.textContent = texte;
+    }
+
+    function changerOnglet(id) {
+      document.querySelectorAll("[data-onglet]").forEach((b) =>
+        b.classList.toggle("on", b.dataset.onglet === id));
+      ["sec-documents", "sec-grades", "sec-comptes"].forEach((s) =>
+        $(s).style.display = s === id ? "block" : "none");
+    }
+
+    document.querySelectorAll("[data-onglet]").forEach((b) =>
+      b.addEventListener("click", () => changerOnglet(b.dataset.onglet)));
+
+    function afficherConnecte(connecte) {
+      $("connexion").style.display = connecte ? "none" : "block";
+      $("zone").style.display = connecte ? "block" : "none";
+      $("btn-deconnexion").style.display = connecte ? "inline-flex" : "none";
+      $("sous-titre").textContent = connecte
+        ? "Documents et gestion selon vos rôles Discord."
+        : "Connectez-vous avec Discord pour accéder à la console.";
+    }
+
+    // ---------- Rôles ----------
+    async function chargerRoles() {
+      const { data } = await supa.from("roles_discord").select("*").order("serveur_nom").order("nom");
+      roles = data || [];
+    }
+
+    function groupesParServeur() {
+      const groupes = {};
+      roles.forEach((r) => (groupes[r.serveur_nom || "Autre"] ||= []).push(r));
+      return groupes;
+    }
+
+    // ---------- Documents ----------
+    async function chargerDocuments() {
+      const { data, error } = await supa
+        .from("documents")
+        .select("*")
+        .order("created_at", { ascending: false });
+
+      if (error) return montrer("Erreur documents : " + error.message, "#f3c7cd");
+      documents = data || [];
+
+      docRoles = {};
+      if (canEdit) {
+        const { data: liens } = await supa.from("document_roles").select("document_id, role_id");
+        (liens || []).forEach((l) => (docRoles[l.document_id] ||= []).push(l.role_id));
+      }
+      afficherDocuments();
+    }
+
+    function afficherDocuments() {
+      if (!documents.length) {
+        $("liste-documents").innerHTML = '<p class="sous">Aucun document visible avec votre compte.</p>';
+        return;
+      }
+
+      $("liste-documents").innerHTML = documents.map((d) => {
+        const actions = [];
+        if (canEdit) {
+          actions.push(`<button class="btn" data-modifier="${d.id}">Modifier</button>`);
+          if (isAdmin) {
+            actions.push(`<button class="btn danger" data-supprimer="${d.id}">Supprimer</button>`);
+          } else if (!d.demande_suppression) {
+            actions.push(`<button class="btn danger" data-demander="${d.id}">Demander la suppression</button>`);
+          }
+          if (isAdmin && d.demande_suppression) {
+            actions.push(`<button class="btn" data-annuler="${d.id}">Annuler la demande</button>`);
+          }
+        }
+
+        const alerte = d.demande_suppression
+          ? `<p class="sous" style="color:var(--red)">Suppression demandée${isAdmin ? "" : ", en attente de confirmation"}.</p>`
+          : "";
+
+        return `
+          <div class="carte">
+            <div class="card-top">
+              <span class="badge ${d.acces_libre ? "closed" : ""}">${d.acces_libre ? "Accès libre" : "Réservé"}</span>
+              <span class="tag">${echapper(d.categorie || "")}</span>
+            </div>
+            <h2>${echapper(d.titre)}</h2>
+            ${alerte}
+            <details>
+              <summary>Lire le document</summary>
+              <div class="contenu">${echapper(d.contenu || "")}</div>
+            </details>
+            <div class="actions">${actions.join("")}</div>
+          </div>`;
+      }).join("");
+    }
+
+    $("liste-documents").addEventListener("click", async (e) => {
+      const t = e.target.closest("button");
+      if (!t) return;
+      const ds = t.dataset;
+
+      if (ds.modifier) return ouvrirFormulaire(documents.find((d) => d.id === ds.modifier));
+
+      if (ds.demander) {
+        return changerDocument(ds.demander, {
+          demande_suppression: true,
+          demande_par: session.user.id,
+          demande_at: new Date().toISOString()
+        }, "Demande de suppression envoyée.");
+      }
+
+      if (ds.annuler) {
+        return changerDocument(ds.annuler, {
+          demande_suppression: false,
+          demande_par: null,
+          demande_at: null
+        }, "Demande annulée.");
+      }
+
+      if (ds.supprimer) {
+        if (!confirm("Supprimer définitivement ce document ?")) return;
+        const { data, error } = await supa.from("documents").delete().eq("id", ds.supprimer).select();
+        if (error || !data?.length) return montrer("Suppression refusée pour ce compte.", "#f3c7cd");
+        montrer("Document supprimé.", "#8fd19e");
+        chargerDocuments();
+      }
+    });
+
+    async function changerDocument(id, champs, texte) {
+      const { data, error } = await supa.from("documents").update(champs).eq("id", id).select();
+      if (error || !data?.length) return montrer("Action refusée pour ce compte.", "#f3c7cd");
+      montrer(texte, "#8fd19e");
+      chargerDocuments();
+    }
+
+    // ---------- Formulaire document ----------
+    function ouvrirFormulaire(doc) {
+      const coches = doc ? (docRoles[doc.id] || []) : [];
+      const groupes = groupesParServeur();
+
+      $("form-document").innerHTML = `
+        <h2>${doc ? "Modifier le document" : "Nouveau document"}</h2>
+        <form id="f-doc" data-id="${doc ? doc.id : ""}">
+          <label>Titre</label>
+          <input name="titre" required maxlength="120" value="${echapper(doc ? doc.titre : "")}">
+
+          <label>Catégorie</label>
+          <input name="categorie" maxlength="60" value="${echapper(doc ? doc.categorie : "")}">
+
+          <div class="checks" style="margin-top:14px">
+            <label><input type="checkbox" name="acces_libre" ${doc && doc.acces_libre ? "checked" : ""}> Accès libre (visible par tout le monde)</label>
+          </div>
+
+          <label>Contenu</label>
+          <textarea name="contenu" style="min-height:200px">${echapper(doc ? doc.contenu : "")}</textarea>
+
+          <label>Rôles autorisés (il suffit d'en avoir un)</label>
+          ${Object.entries(groupes).map(([serveur, liste]) => `
+            <div class="serveur">${echapper(serveur)}</div>
+            <div class="roles-grid">
+              ${liste.map((r) => `
+                <label>
+                  <input type="checkbox" name="role" value="${r.id}" ${coches.includes(r.id) ? "checked" : ""}>
+                  ${echapper(r.nom)}
+                </label>`).join("")}
+            </div>`).join("")}
+
+          <div class="actions">
+            <button class="btn primary" type="submit">Enregistrer</button>
+            <button class="btn" type="button" id="btn-annuler-doc">Annuler</button>
+          </div>
+        </form>`;
+
+      $("form-document").style.display = "block";
+      $("form-document").scrollIntoView({ behavior: "smooth" });
+    }
+
+    $("btn-nouveau").addEventListener("click", () => ouvrirFormulaire(null));
+
+    $("form-document").addEventListener("click", (e) => {
+      if (e.target.id === "btn-annuler-doc") $("form-document").style.display = "none";
+    });
+
+    $("form-document").addEventListener("submit", (e) => {
+      e.preventDefault();
+      enregistrerDocument(e.target);
+    });
+
+    async function enregistrerDocument(form) {
+      const fd = new FormData(form);
+      const payload = {
+        titre: fd.get("titre").trim(),
+        categorie: (fd.get("categorie") || "").trim(),
+        contenu: fd.get("contenu") || "",
+        acces_libre: fd.get("acces_libre") === "on"
+      };
+
+      let docId = form.dataset.id;
+
+      if (docId) {
+        const { error } = await supa.from("documents").update(payload).eq("id", docId);
+        if (error) return montrer("Enregistrement refusé : " + error.message, "#f3c7cd");
+      } else {
+        const { data, error } = await supa.from("documents").insert(payload).select().single();
+        if (error) return montrer("Création refusée : " + error.message, "#f3c7cd");
+        docId = data.id;
+      }
+
+      // Rôles autorisés : on remplace la liste complète
+      await supa.from("document_roles").delete().eq("document_id", docId);
+      const liens = [...form.querySelectorAll('input[name="role"]:checked')]
+        .map((i) => ({ document_id: docId, role_id: i.value }));
+
+      if (liens.length) {
+        const { error } = await supa.from("document_roles").insert(liens);
+        if (error) return montrer("Rôles non enregistrés : " + error.message, "#f3c7cd");
+      }
+
+      $("form-document").style.display = "none";
+      montrer("Document enregistré.", "#8fd19e");
+      chargerDocuments();
+    }
+
+    // ---------- Grades (owner) ----------
+    function afficherGrades() {
+      $("liste-grades").innerHTML = Object.entries(groupesParServeur()).map(([serveur, liste]) => `
+        <div class="serveur">${echapper(serveur)}</div>
+        ${liste.map((r) => `
+          <div class="ligne">
+            <span>${echapper(r.nom)}</span>
+            <div class="checks">
+              <label><input type="checkbox" data-champ="acces_candidatures" data-id="${r.id}" ${r.acces_candidatures ? "checked" : ""}> Accès candidatures</label>
+              <label><input type="checkbox" data-champ="donne_directeur" data-id="${r.id}" ${r.donne_directeur ? "checked" : ""}> Donne accès directeur</label>
+            </div>
+          </div>`).join("")}`).join("");
+    }
+
+    $("liste-grades").addEventListener("change", async (e) => {
+      const c = e.target;
+      if (!c.dataset.champ) return;
+      const { data, error } = await supa
+        .from("roles_discord")
+        .update({ [c.dataset.champ]: c.checked })
+        .eq("id", c.dataset.id)
+        .select();
+      if (error || !data?.length) {
+        c.checked = !c.checked;
+        return montrer("Modification refusée pour ce compte.", "#f3c7cd");
+      }
+      const r = roles.find((x) => x.id === c.dataset.id);
+      if (r) r[c.dataset.champ] = c.checked;
+      montrer("Grade mis à jour.", "#8fd19e");
+    });
+
+    // ---------- Comptes (owner) ----------
+    async function chargerComptes() {
+      const [{ data: profils, error }, { data: liens }] = await Promise.all([
+        supa.from("profils").select("*").order("created_at"),
+        supa.from("membre_roles").select("discord_id, roles_discord(nom)")
+      ]);
+      if (error) return montrer("Erreur comptes : " + error.message, "#f3c7cd");
+
+      const parDiscord = {};
+      (liens || []).forEach((l) => (parDiscord[l.discord_id] ||= []).push(l.roles_discord?.nom || "?"));
+
+      const html = (profils || []).map((p) => {
+        const noms = parDiscord[p.discord_id] || [];
+        return `
+          <div class="ligne">
+            <div>
+              <strong>${echapper(p.pseudo || "Sans pseudo")}</strong>
+              <div class="sous" style="margin:2px 0 0">Discord : ${echapper(p.discord_id)}</div>
+              <div class="sous" style="margin:2px 0 0">${noms.length ? echapper(noms.join(", ")) : "Aucun rôle synchronisé"}</div>
+            </div>
+            <div class="checks">
+              ${p.est_admin ? '<span class="badge">Owner</span>' : ""}
+              <label>
+                <input type="checkbox" data-profil="${p.user_id}" ${p.est_directeur ? "checked" : ""} ${p.est_admin ? "disabled" : ""}>
+                Directeur
+              </label>
+            </div>
+          </div>`;
+      }).join("");
+
+      $("liste-comptes").innerHTML = html || '<p class="sous">Aucun compte pour le moment.</p>';
+    }
+
+    $("liste-comptes").addEventListener("change", async (e) => {
+      const c = e.target;
+      if (!c.dataset.profil) return;
+      const { data, error } = await supa
+        .from("profils")
+        .update({ est_directeur: c.checked })
+        .eq("user_id", c.dataset.profil)
+        .select();
+      if (error || !data?.length) {
+        c.checked = !c.checked;
+        return montrer("Modification refusée pour ce compte.", "#f3c7cd");
+      }
+      montrer("Compte mis à jour.", "#8fd19e");
+    });
+
+    // ---------- Connexion ----------
+    $("btn-connexion").addEventListener("click", () => {
+      supa.auth.signInWithOAuth({
+        provider: "discord",
+        options: { redirectTo: window.location.href.split("#")[0].split("?")[0] }
+      });
+    });
+
+    $("btn-deconnexion").addEventListener("click", async () => {
+      await supa.auth.signOut();
+      location.reload();
+    });
+
+    (async () => {
+      const { data: { session: s } } = await supa.auth.getSession();
+      session = s;
+      afficherConnecte(!!s);
+      if (!s) return;
+
+      const [a, d] = await Promise.all([supa.rpc("est_admin"), supa.rpc("est_directeur_ou_admin")]);
+      isAdmin = a.data === true;
+      canEdit = d.data === true;
+
+      document.querySelectorAll("[data-admin]").forEach((el) =>
+        el.style.display = isAdmin ? "" : "none");
+      $("btn-nouveau").style.display = canEdit ? "inline-flex" : "none";
+
+      await chargerRoles();
+      if (isAdmin) {
+        afficherGrades();
+        await chargerComptes();
+      }
+      await chargerDocuments();
+      changerOnglet("sec-documents");
+    })();
+  </script>
+</body>
+</html>
