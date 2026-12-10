@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bibliothèque – Artemise</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="content.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap">
+      <div class="brand"><small>Archives</small><strong>Bibliothèque</strong></div>
+      <a class="btn" href="index.html">← Accueil</a>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="page-head">
+      <div class="eyebrow" style="margin:0 0 12px">Archives</div>
+      <h1>Bibliothèque</h1>
+      <p>Documentation interne classée par catégorie et niveau d'accréditation.</p>
+    </div>
+
+    <div class="notice">
+      Cette page est publique : seuls des documents non confidentiels doivent y figurer.
+      Les documents réservés aux grades doivent être protégés par une base de données (voir la note ci-dessous).
+    </div>
+
+    <div id="docs"></div>
+  </main>
+
+  <footer>Fondation Artemise · Portail administratif</footer>
+
+  <script>
+    document.getElementById("docs").innerHTML = SITE.documents.map(d => `
+      <details class="acc">
+        <summary>
+          <span class="cat">${d.cat}</span>
+          <span class="q">${d.titre}</span>
+        </summary>
+        <div class="body">${d.texte}</div>
+      </details>
+    `).join("");
+  </script>
+</body>
+</html>
