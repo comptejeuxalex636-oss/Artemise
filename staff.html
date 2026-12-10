@@ -3,25 +3,142 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Accès staff – Artemise</title>
+  <title>Espace staff – Artemise</title>
   <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
-  <main class="wrap" style="min-height:100vh;display:flex;align-items:center;justify-content:center">
-    <div class="form-box" style="width:100%">
-      <div class="tag red">🔒 Espace privé</div>
-      <h2 style="font-size:26px;margin:12px 0">Accès staff</h2>
-      <div class="notice">
-        Cette page ne peut pas vérifier vos droits seule : GitHub Pages n'a pas de serveur.
-        L'espace staff et la console nécessitent une base de données protégée (voir ci-dessous).
-      </div>
-      <p style="color:var(--muted);font-size:14px">
-        Collez le lien privé transmis par le Owner pour accéder à la page de connexion.
-      </p>
-      <label>Lien privé</label>
-      <input type="text" placeholder="https://.../staff/..." disabled>
-      <p style="margin-top:18px"><a class="btn full" href="index.html">Retour à l'accueil <span>→</span></a></p>
+  <header class="top">
+    <div class="wrap">
+      <div class="brand"><small>Fondation Artemise</small><strong>Espace staff</strong></div>
+      <nav class="nav">
+        <a class="btn" href="index.html">← Accueil</a>
+        <button class="btn" id="btn-deconnexion" style="display:none">Se déconnecter</button>
+      </nav>
     </div>
+  </header>
+
+  <main class="wrap">
+    <div class="page-head">
+      <div class="tag red">Espace privé</div>
+      <h1 style="margin-top:12px">Candidatures</h1>
+      <p id="sous-titre">Connectez-vous avec Discord pour accéder aux candidatures.</p>
+    </div>
+
+    <div id="connexion">
+      <button class="btn primary" id="btn-connexion">Se connecter avec Discord →</button>
+    </div>
+
+    <div class="notice" id="message" style="display:none"></div>
+    <div id="liste"></div>
   </main>
+
+  <footer>Fondation Artemise · Portail administratif</footer>
+
+  <script>
+    const SUPABASE_URL = "https://wzvukhzkshdgflnxpiki.supabase.co";
+    const SUPABASE_KEY = "sb_publishable_Z4XKpUkjcIVXq47bOcxuiw_HluavMb5";
+    const supa = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    const POLES = { build: "Build", moderation: "Modération", animation: "Animation", rp: "RP" };
+    const STATUTS = { en_attente: "En attente", acceptee: "Acceptée", refusee: "Refusée" };
+
+    const $ = (id) => document.getElementById(id);
+
+    function montrerMessage(texte, couleur) {
+      const m = $("message");
+      m.style.display = "block";
+      m.style.color = couleur || "";
+      m.textContent = texte;
+    }
+
+    function echapper(s) {
+      const d = document.createElement("div");
+      d.textContent = s ?? "";
+      return d.innerHTML;
+    }
+
+    async function chargerCandidatures() {
+      const { data, error } = await supa
+        .from("candidatures")
+        .select("*")
+        .order("created_at", { ascending: false });
+
+      if (error) {
+        montrerMessage("Erreur de chargement : " + error.message);
+        return;
+      }
+      if (!data || data.length === 0) {
+        montrerMessage("Aucune candidature visible avec votre compte.");
+        return;
+      }
+      afficher(data);
+    }
+
+    function afficher(candidatures) {
+      $("liste").innerHTML = candidatures.map((c) => {
+        const r = c.reponses || {};
+        const date = new Date(c.created_at).toLocaleString("fr-FR");
+        const options = Object.entries(STATUTS).map(([val, label]) =>
+          `<option value="${val}" ${c.statut === val ? "selected" : ""}>${label}</option>`
+        ).join("");
+        return `
+          <div class="job" style="margin-bottom:18px">
+            <div class="card-top">
+              <span class="badge">${echapper(POLES[c.pole] || c.pole)}</span>
+              <span class="tag">${echapper(date)}</span>
+            </div>
+            <h2>${echapper(c.pseudo)}</h2>
+            <p><strong>Âge :</strong> ${echapper(r.age)}</p>
+            <p><strong>Disponibilités :</strong> ${echapper(r.disponibilites)}</p>
+            <p><strong>Motivation :</strong><br>${echapper(r.motivation)}</p>
+            <p><strong>Expérience :</strong><br>${echapper(r.experience)}</p>
+            <label>Statut</label>
+            <select data-id="${c.id}" class="statut">${options}</select>
+          </div>`;
+      }).join("");
+
+      document.querySelectorAll(".statut").forEach((sel) => {
+        sel.addEventListener("change", async (e) => {
+          const { data, error } = await supa
+            .from("candidatures")
+            .update({ statut: e.target.value })
+            .eq("id", e.target.dataset.id)
+            .select();
+          if (error || !data || data.length === 0) {
+            montrerMessage("Modification refusée pour ce compte.", "#f3c7cd");
+          } else {
+            montrerMessage("Statut mis à jour.", "#8fd19e");
+          }
+        });
+      });
+    }
+
+    function afficherConnecte(connecte) {
+      $("connexion").style.display = connecte ? "none" : "block";
+      $("btn-deconnexion").style.display = connecte ? "inline-flex" : "none";
+      $("sous-titre").textContent = connecte
+        ? "Candidatures visibles selon vos rôles Discord."
+        : "Connectez-vous avec Discord pour accéder aux candidatures.";
+    }
+
+    $("btn-connexion").addEventListener("click", () => {
+      supa.auth.signInWithOAuth({
+        provider: "discord",
+        options: { redirectTo: window.location.href.split("?")[0] }
+      });
+    });
+
+    $("btn-deconnexion").addEventListener("click", async () => {
+      await supa.auth.signOut();
+      location.reload();
+    });
+
+    (async () => {
+      const { data: { session } } = await supa.auth.getSession();
+      afficherConnecte(!!session);
+      if (session) chargerCandidatures();
+    })();
+  </script>
 </body>
 </html>
